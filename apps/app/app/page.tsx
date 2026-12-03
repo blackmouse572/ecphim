@@ -6,6 +6,7 @@ import {
   CountryShelf,
   MyListRow,
   NewEpisodes,
+  Recommendations,
   Spotlight,
   TrendingMovies,
 } from "./components/sections";
@@ -54,6 +55,7 @@ export default async function HomePage() {
         <RankedHero movies={movies} />
         <ContinueWatching />
         <MyListRow />
+        <Recommendations />
         <NewEpisodes movies={newEpisodes} />
         <TrendingMovies
           movies={cinema}

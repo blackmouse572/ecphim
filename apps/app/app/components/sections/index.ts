@@ -4,6 +4,7 @@ export { CountryShelf } from "./country-shelf";
 export { MovieCard } from "./movie-card";
 export { MyListRow } from "./my-list-row";
 export { NewEpisodes } from "./new-episodes";
+export { Recommendations } from "./recommendations";
 export { RelatedMovies } from "./related-movies";
 export { Spotlight } from "./spotlight";
 export { TrendingMovies } from "./trending-movies";
