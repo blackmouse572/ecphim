@@ -31,8 +31,8 @@ model User {
   accounts      Account[]
   sessions      Session[]
   watchProgress WatchProgress[]
-  memberships   OrganizationMember[]
   savedMovies   SavedMovie[]
+  memberships   OrganizationMember[]
   seriesFollows SeriesFollowState[]
   episodeAlerts EpisodeAlert[]
 
@@ -106,8 +106,9 @@ model WatchProgress {
   @@map("watch_progress")
 }
 
-// "Danh sách của tôi". movieName/image/isSeries are snapshots taken at save
-// time. Owned by the My list feature; kept identical in both branches.
+// "Danh sách của tôi": titles a user saved. Name, image and isSeries are
+// snapshots taken at save time, so the list renders without calling VSMov and
+// other features (new episode alerts) can find saved series with one query.
 model SavedMovie {
   id        String   @id @default(cuid())
   userId    String
