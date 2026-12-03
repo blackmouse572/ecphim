@@ -4,6 +4,7 @@ import { PublicLayout } from "./components/public-layout";
 import {
   ContinueWatching,
   CountryShelf,
+  MyListRow,
   NewEpisodes,
   Recommendations,
   Spotlight,
@@ -53,6 +54,7 @@ export default async function HomePage() {
       <MotionPage className="min-h-screen bg-linear-to-br from-black via-zinc-950 to-black pb-10">
         <RankedHero movies={movies} />
         <ContinueWatching />
+        <MyListRow />
         <Recommendations />
         <NewEpisodes movies={newEpisodes} />
         <TrendingMovies

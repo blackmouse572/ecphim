@@ -2,6 +2,7 @@ export { CategoriesNavigation } from "./categories-navigation";
 export { ContinueWatching } from "./continue-watching";
 export { CountryShelf } from "./country-shelf";
 export { MovieCard } from "./movie-card";
+export { MyListRow } from "./my-list-row";
 export { NewEpisodes } from "./new-episodes";
 export { Recommendations } from "./recommendations";
 export { RelatedMovies } from "./related-movies";
