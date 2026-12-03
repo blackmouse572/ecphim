@@ -5,6 +5,7 @@ import {
   ContinueWatching,
   CountryShelf,
   NewEpisodes,
+  Recommendations,
   Spotlight,
   TrendingMovies,
 } from "./components/sections";
@@ -52,6 +53,7 @@ export default async function HomePage() {
       <MotionPage className="min-h-screen bg-linear-to-br from-black via-zinc-950 to-black pb-10">
         <RankedHero movies={movies} />
         <ContinueWatching />
+        <Recommendations />
         <NewEpisodes movies={newEpisodes} />
         <TrendingMovies
           movies={cinema}
