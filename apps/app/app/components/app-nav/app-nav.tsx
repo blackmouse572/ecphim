@@ -1,4 +1,6 @@
 "use client";
+import { BookmarkSimpleIcon } from "@phosphor-icons/react";
+import { Button } from "@repo/design-system/components/base/button";
 import {
   NavigationMenu,
   NavigationMenuContent,
@@ -11,6 +13,7 @@ import {
 import { useScroll } from "@repo/design-system/hooks/use-scroll";
 import { cn } from "@repo/design-system/lib/utils";
 import Link from "next/link";
+import { MY_LIST_PATH } from "@/lib/constants";
 import { GlobalSearch } from "../global-search";
 import { Logo } from "../logo";
 import { MobileNav } from "./app-mobile-nav";
@@ -115,6 +118,16 @@ export function Header(props: HeaderProps) {
 
         <div className="ml-auto flex items-center gap-2">
           <GlobalSearch />
+          <Button
+            aria-label="Danh sách của tôi"
+            nativeButton={false}
+            render={<Link href={MY_LIST_PATH} />}
+            size="icon"
+            title="Danh sách của tôi"
+            variant="ghost"
+          >
+            <BookmarkSimpleIcon className="size-4.5" />
+          </Button>
           <LoginBtn />
           <MobileNav countries={props.countries} navLinks={navLinks} />
         </div>

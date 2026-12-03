@@ -14,7 +14,7 @@ const securityHeaders = env.FLAGS_SECRET
 // Route protection config is injected here so the shared @repo/auth package
 // stays app-agnostic (apps/web has no auth routes of its own).
 export default authMiddleware({
-  protectedRoutes: ["/account", "/search", "/webhooks"],
+  protectedRoutes: ["/account", "/danh-sach-cua-toi", "/search", "/webhooks"],
   guestOnlyRoutes: [
     "/forgot-password",
     "/sign-in",

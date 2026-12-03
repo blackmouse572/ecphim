@@ -18,6 +18,9 @@ vi.mock("@/lib/services/movie", () => ({
   }),
 }));
 
+// The cards carry a save button whose server actions import server-only code.
+vi.mock("@/lib/my-list", () => ({}));
+
 const { RelatedMovies } = await import(
   "../app/components/sections/related-movies"
 );
