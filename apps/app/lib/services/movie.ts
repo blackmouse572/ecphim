@@ -341,6 +341,29 @@ export const getMovieDetail = cache(async (slug: string): Promise<IMovie> => {
 });
 
 /**
+ * Movie detail that is at most an hour old, for new episode alerts. The
+ * regular detail is cached for a day, which is too slow to notice a new
+ * episode.
+ */
+export const getFreshMovieDetail = cache(
+  async (slug: string): Promise<IMovie> => {
+    const raw = await vsmovFetch<RawDetail>(
+      `/phim/${slug}`,
+      {},
+      {
+        revalidate: CACHE_DURATION.RECENT,
+        tags: [CACHE_TAGS.movieDetail(slug)],
+        cacheScope: "fresh",
+      },
+    );
+    if (!raw.movie) {
+      throw new Error(`Movie with slug ${slug} not found (404)`);
+    }
+    return normalizeMovie(raw.movie, raw.episodes);
+  },
+);
+
+/**
  * Legacy function for backwards compatibility
  * @deprecated Use getMovieDetail instead
  */

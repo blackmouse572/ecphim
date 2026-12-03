@@ -18,6 +18,7 @@ import { GlobalSearch } from "../global-search";
 import { Logo } from "../logo";
 import { MobileNav } from "./app-mobile-nav";
 import { CATEGORIES } from "./data";
+import { EpisodeAlertsBell } from "./episode-alerts-bell";
 import { LoginBtn } from "./login-btn";
 
 export const navLinks = [
@@ -128,6 +129,7 @@ export function Header(props: HeaderProps) {
           >
             <BookmarkSimpleIcon className="size-4.5" />
           </Button>
+          <EpisodeAlertsBell />
           <LoginBtn />
           <MobileNav countries={props.countries} navLinks={navLinks} />
         </div>

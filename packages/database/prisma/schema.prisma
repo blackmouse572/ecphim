@@ -33,6 +33,8 @@ model User {
   watchProgress WatchProgress[]
   savedMovies   SavedMovie[]
   memberships   OrganizationMember[]
+  seriesFollows SeriesFollowState[]
+  episodeAlerts EpisodeAlert[]
 
   @@map("users")
 }
@@ -120,6 +122,43 @@ model SavedMovie {
   @@unique([userId, movieSlug])
   @@index([userId, createdAt])
   @@map("saved_movies")
+}
+
+// New episode alerts: the episode count we last saw for each series a user
+// follows (in My list or watch history). The first sighting is a baseline
+// and never alerts.
+model SeriesFollowState {
+  id           String   @id @default(cuid())
+  userId       String
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  movieSlug    String
+  episodeCount Int
+  checkedAt    DateTime @default(now())
+  createdAt    DateTime @default(now())
+
+  @@unique([userId, movieSlug])
+  @@index([userId, checkedAt])
+  @@map("series_follow_states")
+}
+
+// One in-app alert per new episode. readAt is set when the user opens the
+// bell list or watches that episode.
+model EpisodeAlert {
+  id          String    @id @default(cuid())
+  userId      String
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  movieSlug   String
+  movieName   String
+  image       String?
+  episodeSlug String
+  episodeName String
+  serverName  String?
+  readAt      DateTime?
+  createdAt   DateTime  @default(now())
+
+  @@unique([userId, movieSlug, episodeSlug])
+  @@index([userId, createdAt])
+  @@map("episode_alerts")
 }
 
 model Organization {
