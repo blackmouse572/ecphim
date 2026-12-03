@@ -15,6 +15,7 @@ import { GlobalSearch } from "../global-search";
 import { Logo } from "../logo";
 import { MobileNav } from "./app-mobile-nav";
 import { CATEGORIES } from "./data";
+import { EpisodeAlertsBell } from "./episode-alerts-bell";
 import { LoginBtn } from "./login-btn";
 
 export const navLinks = [
@@ -115,6 +116,7 @@ export function Header(props: HeaderProps) {
 
         <div className="ml-auto flex items-center gap-2">
           <GlobalSearch />
+          <EpisodeAlertsBell />
           <LoginBtn />
           <MobileNav countries={props.countries} navLinks={navLinks} />
         </div>

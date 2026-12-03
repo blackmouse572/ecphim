@@ -14,6 +14,14 @@ vi.mock("next/navigation", () => ({
 }));
 vi.mock("@tanstack/react-hotkeys", () => ({ useHotkey: vi.fn() }));
 vi.mock("../app/actions/search-movies", () => ({ searchMovies: vi.fn() }));
+vi.mock("@/lib/episode-alerts", () => ({
+  getEpisodeAlerts: vi.fn(async () => ({
+    signedIn: false,
+    unread: 0,
+    items: [],
+  })),
+  markEpisodeAlertsRead: vi.fn(),
+}));
 
 const { Header, navLinks } = await import("../app/components/app-nav/app-nav");
 

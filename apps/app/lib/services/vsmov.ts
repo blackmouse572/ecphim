@@ -33,6 +33,12 @@ export const VSMOV_API_URL =
 type FetchOptions = {
   revalidate?: number;
   tags?: string[];
+  /**
+   * Keeps this call in its own Next.js data-cache entry. The cache key is the
+   * URL plus headers, so without it a short-lived read of a URL would share an
+   * entry with a long-lived one.
+   */
+  cacheScope?: string;
 };
 
 export class VsmovError extends Error {
@@ -48,7 +54,7 @@ export class VsmovError extends Error {
 export async function vsmovFetch<T>(
   path: string,
   query: Record<string, string | number | undefined> = {},
-  { revalidate, tags }: FetchOptions = {},
+  { revalidate, tags, cacheScope }: FetchOptions = {},
 ): Promise<T> {
   const params = new URLSearchParams();
   for (const [key, value] of Object.entries(query)) {
@@ -60,7 +66,10 @@ export async function vsmovFetch<T>(
   const url = `${VSMOV_API_URL}${path}${qs ? `?${qs}` : ""}`;
 
   const response = await fetch(url, {
-    headers: { Accept: "application/json" },
+    headers: {
+      Accept: "application/json",
+      ...(cacheScope ? { "X-Cache-Scope": cacheScope } : {}),
+    },
     next: { revalidate, tags },
   });
   if (!response.ok) {
