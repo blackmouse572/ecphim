@@ -31,6 +31,7 @@ model User {
   accounts      Account[]
   sessions      Session[]
   watchProgress WatchProgress[]
+  savedMovies   SavedMovie[]
   memberships   OrganizationMember[]
 
   @@map("users")
@@ -101,6 +102,24 @@ model WatchProgress {
   @@unique([userId, movieSlug, episodeSlug])
   @@index([userId])
   @@map("watch_progress")
+}
+
+// "Danh sách của tôi": titles a user saved. Name, image and isSeries are
+// snapshots taken at save time, so the list renders without calling VSMov and
+// other features (new episode alerts) can find saved series with one query.
+model SavedMovie {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  movieSlug String
+  movieName String
+  image     String?
+  isSeries  Boolean  @default(false)
+  createdAt DateTime @default(now())
+
+  @@unique([userId, movieSlug])
+  @@index([userId, createdAt])
+  @@map("saved_movies")
 }
 
 model Organization {

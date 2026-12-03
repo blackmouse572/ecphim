@@ -4,6 +4,7 @@ import { MediaMeta } from "@repo/design-system/components/ecphim/media-tile";
 import Image from "next/image";
 import Link from "next/link";
 import type { IMovie } from "@/types/response";
+import { SaveButton } from "../../../../components/save-button";
 
 type MovieHeroProps = {
   movie: IMovie;
@@ -137,6 +138,11 @@ export function MovieHero({
                 Trailer
               </Button>
             ) : null}
+            <SaveButton
+              appearance="hero"
+              movieName={movie.name}
+              movieSlug={movie.slug}
+            />
           </div>
         </div>
       </div>

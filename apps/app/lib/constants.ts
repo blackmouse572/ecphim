@@ -44,3 +44,6 @@ export const CACHE_TAGS = {
   movieList: (slug: string) => `movie-list:${slug}`,
   searchResults: (query: string) => `search-results:${query}`,
 } as const;
+
+/** The "Danh sách của tôi" page. Signed-in only (see proxy.ts). */
+export const MY_LIST_PATH = "/danh-sach-cua-toi";
