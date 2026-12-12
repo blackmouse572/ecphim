@@ -1,3 +1,4 @@
+import { notFound } from "next/navigation";
 import { cache } from "react";
 import { CACHE_DURATION, CACHE_TAGS } from "@/lib/constants";
 import type { ICategory, IMovie } from "@/types/response";
@@ -311,6 +312,27 @@ export function extractBackdropUrl(
   }
 }
 
+/** VSMov answered, but with no movie for this slug. */
+export class MovieNotFoundError extends Error {
+  readonly slug: string;
+  constructor(slug: string) {
+    super(`Movie with slug ${slug} not found (404)`);
+    this.slug = slug;
+  }
+}
+
+/**
+ * True when VSMov has no movie for the slug: either a 404 from the API or a
+ * reply without a movie. Movies can disappear from VSMov while list endpoints
+ * still name them, so pages should treat this as "not found", not a crash.
+ */
+export function isMovieNotFound(error: unknown): boolean {
+  return (
+    error instanceof MovieNotFoundError ||
+    (error instanceof VsmovError && error.status === 404)
+  );
+}
+
 /**
  * Fetch movie detail with per-request deduplication
  * Multiple calls to getMovieDetail(slug) in same request = 1 API call
@@ -327,12 +349,12 @@ export const getMovieDetail = cache(async (slug: string): Promise<IMovie> => {
       },
     );
     if (!raw.movie) {
-      throw new Error(`Movie with slug ${slug} not found (404)`);
+      throw new MovieNotFoundError(slug);
     }
     return normalizeMovie(raw.movie, raw.episodes);
   } catch (error) {
-    if (error instanceof VsmovError && error.status === 404) {
-      console.error(`Movie with slug ${slug} not found (404)`);
+    if (isMovieNotFound(error)) {
+      console.warn(`Movie with slug ${slug} not found (404)`);
     } else {
       console.error(`Failed to fetch details for movie ${slug}:`, error);
     }
@@ -357,11 +379,27 @@ export const getFreshMovieDetail = cache(
       },
     );
     if (!raw.movie) {
-      throw new Error(`Movie with slug ${slug} not found (404)`);
+      throw new MovieNotFoundError(slug);
     }
     return normalizeMovie(raw.movie, raw.episodes);
   },
 );
+
+/**
+ * Movie detail for a page: shows the 404 page when VSMov has no such movie
+ * instead of throwing, so a missing slug can't fail a build or a request.
+ * Other errors (network, 5xx) still throw.
+ */
+export async function getMovieDetailOrNotFound(slug: string): Promise<IMovie> {
+  try {
+    return await getMovieDetail(slug);
+  } catch (error) {
+    if (isMovieNotFound(error)) {
+      notFound();
+    }
+    throw error;
+  }
+}
 
 /**
  * Legacy function for backwards compatibility

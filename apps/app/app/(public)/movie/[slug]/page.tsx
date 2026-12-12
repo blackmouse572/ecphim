@@ -10,7 +10,7 @@ import {
   extractBackdropUrl,
   extractPosterUrl,
   fetchMovieList,
-  getMovieDetail,
+  getMovieDetailOrNotFound,
   getMovieImages,
 } from "@/lib/services/movie";
 import { EpisodeGrid } from "../../../(public-nolayout)/movie/[slug]/watch/components";
@@ -46,7 +46,7 @@ function summary(text: string, max = 158) {
 
 export const generateMetadata = async ({ params }: Props) => {
   const { slug } = await params;
-  const movie = await getMovieDetail(slug);
+  const movie = await getMovieDetailOrNotFound(slug);
   const synopsis = toPlainText(movie.content ?? "");
   const year = movie.year ? ` (${movie.year})` : "";
 
@@ -61,7 +61,7 @@ export const generateMetadata = async ({ params }: Props) => {
 
 export default async function MovieDetailPage({ params }: Props) {
   const { slug } = await params;
-  const movie = await getMovieDetail(slug);
+  const movie = await getMovieDetailOrNotFound(slug);
   const imageData = await getMovieImages(slug).catch(() => undefined);
   const synopsis = toPlainText(movie.content ?? "");
 

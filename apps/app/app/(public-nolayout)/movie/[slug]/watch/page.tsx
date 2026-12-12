@@ -4,8 +4,8 @@ import { createMetadata } from "@repo/seo/metadata";
 import Link from "next/link";
 import {
   extractBackdropUrl,
-  fetchMovieDetail,
   fetchMovieImages,
+  getMovieDetailOrNotFound,
 } from "../../../../../lib/services/movie";
 import { toPlainText } from "../../../../components/sections/ranked-hero";
 import { RelatedMovies } from "../../../../components/sections/related-movies";
@@ -17,7 +17,7 @@ type Props = {
 
 export async function generateMetadata({ params }: Props) {
   const { slug } = await params;
-  const movie = await fetchMovieDetail(slug);
+  const movie = await getMovieDetailOrNotFound(slug);
   const synopsis = toPlainText(movie.content ?? "");
   return createMetadata({
     title: `Xem ${movie.name}`,
@@ -30,7 +30,7 @@ export async function generateMetadata({ params }: Props) {
 
 export default async function MovieWatchPage({ params }: Props) {
   const { slug } = await params;
-  const movie = await fetchMovieDetail(slug);
+  const movie = await getMovieDetailOrNotFound(slug);
   const imageData = await fetchMovieImages(slug).catch(() => undefined);
   const backdrop = extractBackdropUrl(imageData, "original");
 
