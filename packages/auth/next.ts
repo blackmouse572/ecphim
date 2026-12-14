@@ -1,6 +1,6 @@
 import "server-only";
 
-import { toNextJsHandler } from "better-auth/next-js";
-import { serverAuth } from "./server";
+import { handler } from "./convex";
 
-export const authHandlers = toNextJsHandler(serverAuth);
+/** Proxies /auth/* to Better Auth on the Convex site URL. */
+export const authHandlers = handler;

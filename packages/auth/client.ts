@@ -1,11 +1,14 @@
 "use client";
 
+import { convexClient } from "@convex-dev/better-auth/client/plugins";
 import { createAuthClient } from "better-auth/react";
 import { AUTH_BASE_PATH } from "./config";
 
-// Same origin as the app, so only the base path needs to be set.
+// Same origin as the app (apps/app proxies /auth/* to Convex), so only the
+// base path needs to be set.
 export const authClient = createAuthClient({
   basePath: AUTH_BASE_PATH,
+  plugins: [convexClient()],
 });
 
 export type AuthClient = typeof authClient;

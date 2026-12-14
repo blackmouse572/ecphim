@@ -1,7 +1,11 @@
 "use server";
 
-import { currentUser } from "@repo/auth/server";
-import { database } from "@repo/database";
+import {
+  currentUser,
+  fetchAuthMutation,
+  fetchAuthQuery,
+} from "@repo/auth/server";
+import { api } from "@repo/backend/convex/_generated/api";
 import { parseWatchProgressInput } from "@/lib/watch-progress-input";
 import type { WatchProgressUpdate } from "@/types/watch-progress";
 
@@ -50,30 +54,17 @@ export async function saveWatchProgressToCloud(
 
   const percentage = computePercentage(currentTime, update.duration);
 
-  const record = await database.watchProgress.upsert({
-    where: {
-      userId_movieSlug_episodeSlug: {
-        userId: user.id,
-        movieSlug,
-        episodeSlug,
-      },
-    },
-    create: {
-      userId: user.id,
-      movieSlug,
-      episodeSlug,
-      currentTime,
-      duration: update.duration,
-      percentage,
-    },
-    update: {
-      currentTime,
-      duration: update.duration,
-      percentage,
-    },
+  const record = await fetchAuthMutation(api.watchProgress.save, {
+    movieSlug,
+    episodeSlug,
+    currentTime,
+    duration: update.duration,
+    percentage,
   });
 
-  return { signedIn: true, progress: toCloud(record) };
+  return record === null
+    ? GUEST
+    : { signedIn: true, progress: toCloud(record) };
 }
 
 export async function getCloudWatchProgress(
@@ -88,14 +79,9 @@ export async function getCloudWatchProgress(
     return { signedIn: true, progress: null };
   }
 
-  const record = await database.watchProgress.findUnique({
-    where: {
-      userId_movieSlug_episodeSlug: {
-        userId: user.id,
-        movieSlug,
-        episodeSlug,
-      },
-    },
+  const record = await fetchAuthQuery(api.watchProgress.get, {
+    movieSlug,
+    episodeSlug,
   });
 
   return { signedIn: true, progress: record ? toCloud(record) : null };
@@ -104,11 +90,12 @@ export async function getCloudWatchProgress(
 function toCloud(record: {
   currentTime: number;
   duration: number;
-  updatedAt: Date;
+  /** ms since epoch. */
+  updatedAt: number;
 }): CloudWatchProgress {
   return {
     currentTime: record.currentTime,
     duration: record.duration,
-    updatedAt: record.updatedAt.toISOString(),
+    updatedAt: new Date(record.updatedAt).toISOString(),
   };
 }

@@ -1,13 +1,16 @@
 import { beforeEach, describe, expect, test, vi } from "vitest";
+import { api, callsTo, fetchAuth, handlers, resetConvex } from "./convex-mock";
 
 const currentUser = vi.fn();
-const findMany = vi.fn();
 const getMovieDetail = vi.fn();
+const recent = (rows: unknown[]) =>
+  handlers.set("watchProgress.recent", () => rows);
 
-vi.mock("@repo/auth/server", () => ({ currentUser }));
-vi.mock("@repo/database", () => ({
-  database: { watchProgress: { findMany } },
+vi.mock("@repo/auth/server", () => ({
+  currentUser,
+  fetchAuthQuery: fetchAuth,
 }));
+vi.mock("@repo/backend/convex/_generated/api", () => ({ api }));
 vi.mock("@/lib/services/movie", () => ({ getMovieDetail }));
 
 const { getContinueWatching } = await import("@/lib/continue-watching");
@@ -16,7 +19,7 @@ const row = (movieSlug: string, episodeSlug: string, percentage: number) => ({
   movieSlug,
   episodeSlug,
   percentage,
-  updatedAt: new Date("2026-11-17T10:00:00Z"),
+  updatedAt: Date.parse("2026-11-17T10:00:00Z"),
 });
 
 const movie = (slug: string) => ({
@@ -36,18 +39,19 @@ const movie = (slug: string) => ({
 describe("getContinueWatching", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    resetConvex();
     getMovieDetail.mockImplementation(async (slug: string) => movie(slug));
   });
 
-  test("returns nothing for guests without touching the database", async () => {
+  test("returns nothing for guests without calling Convex", async () => {
     currentUser.mockResolvedValue(null);
     expect(await getContinueWatching()).toEqual({ signedIn: false, items: [] });
-    expect(findMany).not.toHaveBeenCalled();
+    expect(fetchAuth).not.toHaveBeenCalled();
   });
 
   test("keeps the newest unfinished episode per movie", async () => {
     currentUser.mockResolvedValue({ id: "u1" });
-    findMany.mockResolvedValue([
+    recent([
       row("a", "tap-2", 40),
       row("a", "tap-1", 50),
       row("b", "tap-1", 95),
@@ -56,9 +60,7 @@ describe("getContinueWatching", () => {
 
     const result = await getContinueWatching();
 
-    expect(findMany).toHaveBeenCalledWith(
-      expect.objectContaining({ where: { userId: "u1" } }),
-    );
+    expect(callsTo("watchProgress.recent")).toEqual([{ limit: 60 }]);
     expect(result.items.map((i) => [i.movieSlug, i.episodeSlug])).toEqual([
       ["a", "tap-2"],
       ["c", "tap-1"],
@@ -73,10 +75,7 @@ describe("getContinueWatching", () => {
 
   test("drops movies the API can no longer find", async () => {
     currentUser.mockResolvedValue({ id: "u1" });
-    findMany.mockResolvedValue([
-      row("gone", "tap-1", 20),
-      row("c", "tap-1", 10),
-    ]);
+    recent([row("gone", "tap-1", 20), row("c", "tap-1", 10)]);
     getMovieDetail.mockImplementation(async (slug: string) => {
       if (slug === "gone") throw new Error("404");
       return movie(slug);

@@ -18,9 +18,9 @@
     "boundaries": "turbo boundaries",
     "bump-deps": "npx npm-check-updates --deep -u -x recharts && pnpm install",
     "bump-ui": "npx shadcn@latest add --all --overwrite -c packages/design-system",
-    "migrate": "cd packages/database && npx prisma format && npx prisma generate && npx prisma db push",
     "clean": "git clean -xdf node_modules",
-    "format:check": "npx biome check"
+    "format:check": "npx biome check",
+    "convex:dev": "pnpm --filter @repo/backend dev"
   },
   "devDependencies": {
     "@auto-it/first-time-contributor": "^11.3.6",
@@ -48,7 +48,9 @@
       "zod": "^3.24.4",
       "better-auth>zod": "^4.3.5",
       "@better-auth/core>zod": "^4.3.5",
-      "better-call>zod": "^4.3.5"
+      "better-call>zod": "^4.3.5",
+      "@convex-dev/better-auth>zod": "^4.3.5",
+      "@better-auth/utils>zod": "^4.3.5"
     }
   },
   "type": "module"

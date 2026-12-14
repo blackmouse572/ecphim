@@ -1,5 +1,6 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "installCommand": "pnpm install --frozen-lockfile",
-  "ignoreCommand": "node scripts/skip-ci.js"
+  "ignoreCommand": "node scripts/skip-ci.js",
+  "buildCommand": "cd ../../packages/backend && npx convex deploy --cmd 'cd ../../apps/app && pnpm build' --cmd-url-env-var-name NEXT_PUBLIC_CONVEX_URL"
 }

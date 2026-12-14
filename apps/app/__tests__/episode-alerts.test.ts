@@ -7,28 +7,17 @@ import {
   isSeries,
 } from "@/lib/episode-alerts-core";
 
+import { api, callsTo, fetchAuth, handlers, resetConvex } from "./convex-mock";
+
 const currentUser = vi.fn();
 const getFreshMovieDetail = vi.fn();
-const db = {
-  savedMovie: { findMany: vi.fn() },
-  watchProgress: { findMany: vi.fn() },
-  seriesFollowState: {
-    findFirst: vi.fn(),
-    findMany: vi.fn(),
-    upsert: vi.fn(),
-    update: vi.fn(),
-    updateMany: vi.fn(),
-  },
-  episodeAlert: {
-    findMany: vi.fn(),
-    count: vi.fn(),
-    createMany: vi.fn(),
-    updateMany: vi.fn(),
-  },
-};
 
-vi.mock("@repo/auth/server", () => ({ currentUser }));
-vi.mock("@repo/database", () => ({ database: db }));
+vi.mock("@repo/auth/server", () => ({
+  currentUser,
+  fetchAuthQuery: fetchAuth,
+  fetchAuthMutation: fetchAuth,
+}));
+vi.mock("@repo/backend/convex/_generated/api", () => ({ api }));
 vi.mock("@/lib/services/movie", () => ({ getFreshMovieDetail }));
 
 const { getEpisodeAlerts, markEpisodeAlertsRead } = await import(
@@ -99,51 +88,61 @@ describe("episode helpers", () => {
   });
 });
 
+type Follow = { movieSlug: string; episodeCount: number | null };
+const plan = (follows: Follow[] | null) =>
+  handlers.set("episodeAlerts.plan", () =>
+    follows === null ? { due: false, follows: [] } : { due: true, follows },
+  );
+
 describe("getEpisodeAlerts", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    db.savedMovie.findMany.mockResolvedValue([]);
-    db.watchProgress.findMany.mockResolvedValue([]);
-    db.seriesFollowState.findFirst.mockResolvedValue(null);
-    db.seriesFollowState.findMany.mockResolvedValue([]);
-    db.episodeAlert.findMany.mockResolvedValue([]);
-    db.episodeAlert.count.mockResolvedValue(0);
+    resetConvex();
+    plan([]);
+    handlers.set("episodeAlerts.applyCheck", () => true);
+    handlers.set("episodeAlerts.listAndMarkWatched", () => ({
+      unread: 0,
+      items: [],
+    }));
+    handlers.set("episodeAlerts.markAllRead", () => true);
   });
 
-  test("guests get nothing and touch no table", async () => {
+  test("guests get nothing and never call Convex", async () => {
     currentUser.mockResolvedValue(null);
     expect(await getEpisodeAlerts()).toEqual({
       signedIn: false,
       unread: 0,
       items: [],
     });
-    expect(db.seriesFollowState.findFirst).not.toHaveBeenCalled();
     expect(await markEpisodeAlertsRead()).toEqual({ signedIn: false });
+    expect(fetchAuth).not.toHaveBeenCalled();
   });
 
   test("the first sighting of a series is a baseline, not an alert", async () => {
     currentUser.mockResolvedValue({ id: "u1" });
-    db.savedMovie.findMany.mockResolvedValue([{ movieSlug: "a" }]);
+    plan([{ movieSlug: "a", episodeCount: null }]);
     getFreshMovieDetail.mockResolvedValue(series("a", 5));
 
     await getEpisodeAlerts();
 
-    expect(db.seriesFollowState.upsert).toHaveBeenCalledWith(
-      expect.objectContaining({
-        create: expect.objectContaining({ movieSlug: "a", episodeCount: 5 }),
-      }),
-    );
-    expect(db.episodeAlert.createMany).not.toHaveBeenCalled();
+    expect(callsTo("episodeAlerts.applyCheck")).toEqual([
+      {
+        results: [
+          expect.objectContaining({
+            movieSlug: "a",
+            episodeCount: 5,
+            added: [],
+          }),
+        ],
+      },
+    ]);
   });
 
   test("a series with more episodes than last time raises alerts", async () => {
     currentUser.mockResolvedValue({ id: "u1" });
-    db.watchProgress.findMany.mockImplementation(async (args) =>
-      args.distinct ? [{ movieSlug: "a" }, { movieSlug: "b" }] : [],
-    );
-    db.seriesFollowState.findMany.mockResolvedValue([
-      { id: "s-a", movieSlug: "a", episodeCount: 5 },
-      { id: "s-b", movieSlug: "b", episodeCount: 3 },
+    plan([
+      { movieSlug: "a", episodeCount: 5 },
+      { movieSlug: "b", episodeCount: 3 },
     ]);
     getFreshMovieDetail.mockImplementation(async (slug: string) =>
       slug === "a" ? series("a", 7) : series("b", 3),
@@ -151,86 +150,87 @@ describe("getEpisodeAlerts", () => {
 
     await getEpisodeAlerts();
 
-    expect(db.episodeAlert.createMany).toHaveBeenCalledTimes(1);
-    const { data, skipDuplicates } =
-      db.episodeAlert.createMany.mock.calls[0][0];
-    expect(skipDuplicates).toBe(true);
-    expect(data.map((d: { episodeSlug: string }) => d.episodeSlug)).toEqual([
-      "tap-6",
-      "tap-7",
-    ]);
-    expect(data[0]).toMatchObject({
-      userId: "u1",
+    const [{ results }] = callsTo("episodeAlerts.applyCheck") as [
+      { results: { movieSlug: string; added: { episodeSlug: string }[] }[] },
+    ];
+    const a = results.find((r) => r.movieSlug === "a");
+    expect(a).toMatchObject({
       movieName: "Phim a",
       image: "https://img.example/a.jpg",
+      episodeCount: 7,
     });
-    expect(db.seriesFollowState.update).toHaveBeenCalledWith(
-      expect.objectContaining({
-        where: { id: "s-a" },
-        data: expect.objectContaining({ episodeCount: 7 }),
-      }),
-    );
-    // The unchanged series only gets its check time bumped.
-    expect(db.seriesFollowState.updateMany).toHaveBeenCalledWith(
-      expect.objectContaining({
-        where: { userId: "u1", movieSlug: { in: ["b"] } },
-      }),
-    );
+    expect(a?.added.map((e) => e.episodeSlug)).toEqual(["tap-6", "tap-7"]);
+    expect(a?.added[0]).toMatchObject({
+      episodeName: "Tập 6",
+      serverName: "Vietsub",
+    });
+    // The unchanged series is stored too, which bumps its check time.
+    expect(results.find((r) => r.movieSlug === "b")).toMatchObject({
+      episodeCount: 3,
+      added: [],
+    });
   });
 
-  test("checks at most every half hour", async () => {
+  test("skips VSMov when a check isn't due", async () => {
     currentUser.mockResolvedValue({ id: "u1" });
-    db.seriesFollowState.findFirst.mockResolvedValue({
-      checkedAt: new Date(Date.now() - 5 * 60 * 1000),
-    });
+    plan(null);
 
     await getEpisodeAlerts();
 
-    expect(db.savedMovie.findMany).not.toHaveBeenCalled();
     expect(getFreshMovieDetail).not.toHaveBeenCalled();
+    expect(callsTo("episodeAlerts.applyCheck")).toEqual([]);
   });
 
   test("a VSMov failure still returns the stored alerts", async () => {
     currentUser.mockResolvedValue({ id: "u1" });
-    db.savedMovie.findMany.mockResolvedValue([{ movieSlug: "a" }]);
+    plan([{ movieSlug: "a", episodeCount: 5 }]);
     getFreshMovieDetail.mockRejectedValue(new Error("429"));
-    db.episodeAlert.findMany.mockResolvedValueOnce([]).mockResolvedValueOnce([
-      {
-        id: "n1",
-        movieSlug: "a",
-        movieName: "Phim a",
-        image: null,
-        episodeSlug: "tap-6",
-        episodeName: "Tập 6",
-        serverName: "Vietsub",
-        createdAt: new Date("2026-12-03T07:00:00Z"),
-        readAt: null,
-      },
-    ]);
-    db.episodeAlert.count.mockResolvedValue(1);
+    const createdAt = Date.parse("2026-12-03T07:00:00Z");
+    handlers.set("episodeAlerts.listAndMarkWatched", () => ({
+      unread: 1,
+      items: [
+        {
+          id: "n1",
+          movieSlug: "a",
+          movieName: "Phim a",
+          image: null,
+          episodeSlug: "tap-6",
+          episodeName: "Tập 6",
+          serverName: "Vietsub",
+          createdAt,
+          read: false,
+        },
+      ],
+    }));
 
     const result = await getEpisodeAlerts();
 
     expect(result.unread).toBe(1);
-    expect(result.items[0]).toMatchObject({ id: "n1", read: false });
-    expect(db.seriesFollowState.upsert).not.toHaveBeenCalled();
+    expect(result.items[0]).toMatchObject({
+      id: "n1",
+      read: false,
+      createdAt: new Date(createdAt).toISOString(),
+    });
+    expect(callsTo("episodeAlerts.applyCheck")).toEqual([]);
   });
 
-  test("an alert for an episode already watched is marked read", async () => {
+  test("a Convex error while checking still returns the stored alerts", async () => {
     currentUser.mockResolvedValue({ id: "u1" });
-    db.seriesFollowState.findFirst.mockResolvedValue({ checkedAt: new Date() });
-    db.episodeAlert.findMany.mockResolvedValueOnce([
-      { id: "n1", movieSlug: "a", episodeSlug: "tap-6" },
-      { id: "n2", movieSlug: "a", episodeSlug: "tap-7" },
-    ]);
-    db.watchProgress.findMany.mockResolvedValue([
-      { movieSlug: "a", episodeSlug: "tap-6" },
-    ]);
+    handlers.set("episodeAlerts.plan", () => {
+      throw new Error("boom");
+    });
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
 
-    await getEpisodeAlerts();
+    expect(await getEpisodeAlerts()).toEqual({
+      signedIn: true,
+      unread: 0,
+      items: [],
+    });
+  });
 
-    expect(db.episodeAlert.updateMany).toHaveBeenCalledWith(
-      expect.objectContaining({ where: { id: { in: ["n1"] } } }),
-    );
+  test("marking all read goes through Convex", async () => {
+    currentUser.mockResolvedValue({ id: "u1" });
+    expect(await markEpisodeAlertsRead()).toEqual({ signedIn: true });
+    expect(callsTo("episodeAlerts.markAllRead")).toEqual([{}]);
   });
 });

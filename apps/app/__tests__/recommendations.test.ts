@@ -6,16 +6,19 @@ import {
   scoreCandidates,
 } from "@/lib/services/recommendations";
 import type { IMovie } from "@/types/response";
+import { api, callsTo, fetchAuth, handlers, resetConvex } from "./convex-mock";
 
 const currentUser = vi.fn();
-const findMany = vi.fn();
+const history = (rows: { movieSlug: string }[]) =>
+  handlers.set("watchProgress.recent", () => rows);
 const getMovieDetail = vi.fn();
 const fetchMovieList = vi.fn();
 
-vi.mock("@repo/auth/server", () => ({ currentUser }));
-vi.mock("@repo/database", () => ({
-  database: { watchProgress: { findMany } },
+vi.mock("@repo/auth/server", () => ({
+  currentUser,
+  fetchAuthQuery: fetchAuth,
 }));
+vi.mock("@repo/backend/convex/_generated/api", () => ({ api }));
 vi.mock("@/lib/services/movie", () => ({ getMovieDetail, fetchMovieList }));
 
 const { getRecommendations } = await import("@/lib/recommendations");
@@ -107,23 +110,24 @@ describe("detailBonus", () => {
 describe("getRecommendations", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    resetConvex();
   });
 
-  test("returns nothing for guests without touching the database", async () => {
+  test("returns nothing for guests without calling Convex", async () => {
     currentUser.mockResolvedValue(null);
     expect(await getRecommendations()).toEqual({ seed: null, items: [] });
-    expect(findMany).not.toHaveBeenCalled();
+    expect(fetchAuth).not.toHaveBeenCalled();
   });
 
   test("returns nothing without history", async () => {
     currentUser.mockResolvedValue({ id: "u1" });
-    findMany.mockResolvedValue([]);
+    history([]);
     expect(await getRecommendations()).toEqual({ seed: null, items: [] });
   });
 
   test("names the row after the latest title and leaves out watched ones", async () => {
     currentUser.mockResolvedValue({ id: "u1" });
-    findMany.mockResolvedValue([
+    history([
       { movieSlug: "latest" },
       { movieSlug: "latest" },
       { movieSlug: "older" },
@@ -146,9 +150,7 @@ describe("getRecommendations", () => {
 
     const result = await getRecommendations();
 
-    expect(findMany).toHaveBeenCalledWith(
-      expect.objectContaining({ where: { userId: "u1" } }),
-    );
+    expect(callsTo("watchProgress.recent")).toEqual([{ limit: 300 }]);
     expect(result.seed).toEqual({ slug: "latest", name: "Phim latest" });
     const slugs = result.items.map((i) => i.slug);
     expect(slugs).not.toContain("latest");
@@ -164,7 +166,7 @@ describe("getRecommendations", () => {
 
   test("hides the row when too few titles come back", async () => {
     currentUser.mockResolvedValue({ id: "u1" });
-    findMany.mockResolvedValue([{ movieSlug: "a" }]);
+    history([{ movieSlug: "a" }]);
     getMovieDetail.mockImplementation(async (slug: string) =>
       movie(slug, { category: [genre("hanh-dong")] }),
     );
