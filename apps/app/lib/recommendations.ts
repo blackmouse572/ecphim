@@ -12,6 +12,7 @@ import {
   sortCandidates,
   toRecommendationItem,
 } from "@/lib/services/recommendations";
+import { fetchSeriesParts } from "@/lib/services/series";
 import type { IMovie } from "@/types/response";
 
 // "Vì bạn đã xem…" on the home page. Like "Tiếp tục xem", it loads on the
@@ -36,6 +37,8 @@ const DETAIL_CONCURRENCY = 6;
 const MAX_ITEMS = 15;
 /** Fewer than this and the row isn't worth showing. */
 const MIN_ITEMS = 4;
+/** Recent titles whose sequels and other parts lead the row. */
+const SERIES_SEEDS = 3;
 
 export async function getRecommendations(): Promise<RecommendationsResult> {
   const user = await currentUser();
@@ -69,15 +72,36 @@ export async function getRecommendations(): Promise<RecommendationsResult> {
   if (!seed) return EMPTY;
 
   const plan = planLists(recent);
-  const results = await Promise.all(
-    plan.map(({ params, weight }) =>
-      fetchMovieList(params)
-        .then((list) => ({ weight, items: list.items }))
-        .catch(() => ({ weight, items: [] as IMovie[] })),
+  const [seriesLists, results] = await Promise.all([
+    // Other parts of what the viewer watched lately (Iron Man -> Iron Man 2,
+    // 3), the latest title's first. These lead the row.
+    Promise.all(
+      recent
+        .slice(0, SERIES_SEEDS)
+        .map((movie) =>
+          fetchSeriesParts(movie, watched).catch(() => [] as IMovie[]),
+        ),
     ),
-  );
+    Promise.all(
+      plan.map(({ params, weight }) =>
+        fetchMovieList(params)
+          .then((list) => ({ weight, items: list.items }))
+          .catch(() => ({ weight, items: [] as IMovie[] })),
+      ),
+    ),
+  ]);
+  const series: IMovie[] = [];
+  const seriesSlugs = new Set<string>();
+  for (const movie of seriesLists.flat()) {
+    if (seriesSlugs.has(movie.slug)) continue;
+    seriesSlugs.add(movie.slug);
+    series.push(movie);
+  }
 
-  const candidates = scoreCandidates(results, watched);
+  const candidates = scoreCandidates(
+    results,
+    new Set([...watched, ...seriesSlugs]),
+  );
   const head = candidates.slice(0, ENRICH_COUNT);
   const details = await mapLimit(head, DETAIL_CONCURRENCY, (candidate) =>
     getMovieDetail(candidate.movie.slug).catch(() => null),
@@ -95,15 +119,15 @@ export async function getRecommendations(): Promise<RecommendationsResult> {
         : candidate;
     }),
   );
-  const ranked = [...enriched, ...candidates.slice(ENRICH_COUNT)].slice(
-    0,
-    MAX_ITEMS,
-  );
+  const ranked = [
+    ...series,
+    ...[...enriched, ...candidates.slice(ENRICH_COUNT)].map((c) => c.movie),
+  ].slice(0, MAX_ITEMS);
 
   if (ranked.length < MIN_ITEMS) return EMPTY;
 
   return {
     seed: { slug: seed.slug, name: seed.name },
-    items: ranked.map((candidate) => toRecommendationItem(candidate.movie)),
+    items: ranked.map(toRecommendationItem),
   };
 }

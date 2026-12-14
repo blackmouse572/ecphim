@@ -16,7 +16,10 @@ vi.mock("@/lib/services/movie", () => ({
         : `slug:${params.slug}`;
     return { items: (lists[key] ?? []).map((slug) => ({ slug, _id: slug })) };
   }),
+  fetchSearchMovies: vi.fn(async () => ({ items: search })),
 }));
+
+let search: { slug: string; name: string }[] = [];
 
 // The cards carry a save button whose server actions import server-only code.
 vi.mock("@/lib/my-list", () => ({}));
@@ -50,4 +53,23 @@ test("tops up with the newest titles when there is too little to go on", async (
   expect(slugs.slice(0, 2)).toEqual(["e", "c"]);
   expect(slugs).toContain("new1");
   expect(slugs.length).toBeGreaterThanOrEqual(6);
+});
+
+test("leads with the other parts of the same series", async () => {
+  search = [
+    { slug: "self-3", name: "Self 3" },
+    { slug: "self-2", name: "Self 2" },
+    { slug: "selfish", name: "Selfish" },
+  ];
+  const element = await RelatedMovies({
+    movie: {
+      ...(movie(["co-trang"], []) as object),
+      name: "Self",
+      origin_name: "",
+    } as never,
+  });
+  search = [];
+  const slugs = element.props.movies.map((m: { slug: string }) => m.slug);
+  expect(slugs.slice(0, 3)).toEqual(["self-2", "self-3", "a"]);
+  expect(slugs).not.toContain("selfish");
 });
