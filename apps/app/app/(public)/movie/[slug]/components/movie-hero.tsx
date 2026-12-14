@@ -1,10 +1,11 @@
-import { PlayIcon, YoutubeLogoIcon } from "@phosphor-icons/react/ssr";
+import { YoutubeLogoIcon } from "@phosphor-icons/react/ssr";
 import { Button } from "@repo/design-system/components/base/button";
 import { MediaMeta } from "@repo/design-system/components/ecphim/media-tile";
 import Image from "next/image";
 import Link from "next/link";
 import type { IMovie } from "@/types/response";
 import { SaveButton } from "../../../../components/save-button";
+import { WatchActions } from "./watch-actions";
 
 type MovieHeroProps = {
   movie: IMovie;
@@ -17,7 +18,8 @@ type MovieHeroProps = {
 /**
  * The top of a film's page: its backdrop fading into the page, the poster,
  * the facts people decide on (rating, year, runtime, episodes), and one
- * clear action. Server-rendered, so the title and synopsis are in the HTML.
+ * clear action
+ * ("Tiếp tục xem" when this viewer has progress for it). Server-rendered, so the title and synopsis are in the HTML.
  */
 export function MovieHero({
   movie,
@@ -27,11 +29,6 @@ export function MovieHero({
 }: MovieHeroProps) {
   const rating = movie.imdb?.vote_average || movie.tmdb?.vote_average || 0;
   const isTrailer = movie.episode_current === "Trailer";
-  const firstServer = movie.episodes?.find((s) => s.server_data.length > 0);
-  const firstEpisode = firstServer?.server_data[0];
-  const watchHref = firstEpisode
-    ? `/movie/${movie.slug}/watch?episode=${firstEpisode.slug}&server=${encodeURIComponent(firstServer.server_name)}`
-    : `/movie/${movie.slug}/watch`;
 
   return (
     <section className="relative isolate overflow-hidden">
@@ -112,17 +109,7 @@ export function MovieHero({
                 Phim chưa phát hành. Hãy quay lại sau nhé!
               </p>
             ) : (
-              <Button
-                nativeButton={false}
-                render={<Link href={watchHref} />}
-                size="lg"
-              >
-                <PlayIcon data-icon="inline-start" weight="fill" />
-                {firstEpisode &&
-                movie.episodes.some((s) => s.server_data.length > 1)
-                  ? `Xem ${firstEpisode.name.match(/^\d+$/) ? `tập ${firstEpisode.name}` : firstEpisode.name}`
-                  : "Xem ngay"}
-              </Button>
+              <WatchActions movie={movie} />
             )}
             {movie.trailer_url ? (
               <Button
