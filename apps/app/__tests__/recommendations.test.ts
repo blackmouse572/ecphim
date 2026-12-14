@@ -11,12 +11,17 @@ const currentUser = vi.fn();
 const findMany = vi.fn();
 const getMovieDetail = vi.fn();
 const fetchMovieList = vi.fn();
+const fetchSearchMovies = vi.fn();
 
 vi.mock("@repo/auth/server", () => ({ currentUser }));
 vi.mock("@repo/database", () => ({
   database: { watchProgress: { findMany } },
 }));
-vi.mock("@/lib/services/movie", () => ({ getMovieDetail, fetchMovieList }));
+vi.mock("@/lib/services/movie", () => ({
+  getMovieDetail,
+  fetchMovieList,
+  fetchSearchMovies,
+}));
 
 const { getRecommendations } = await import("@/lib/recommendations");
 
@@ -170,5 +175,36 @@ describe("getRecommendations", () => {
     );
     fetchMovieList.mockResolvedValue({ items: [movie("b")] });
     expect(await getRecommendations()).toEqual({ seed: null, items: [] });
+  });
+
+  test("puts the other parts of a watched series first, in order", async () => {
+    currentUser.mockResolvedValue({ id: "u1" });
+    findMany.mockResolvedValue([{ movieSlug: "nguoi-sat" }]);
+    const ironMan = (slug: string, part: string) =>
+      movie(slug, {
+        name: `Người Sắt${part}`,
+        origin_name: `Iron Man${part}`,
+        category: [genre("hanh-dong")],
+      });
+    getMovieDetail.mockImplementation(async (slug: string) =>
+      slug === "nguoi-sat"
+        ? ironMan("nguoi-sat", "")
+        : movie(slug, { category: [genre("hanh-dong")] }),
+    );
+    fetchSearchMovies.mockResolvedValue({
+      items: [
+        ironMan("nguoi-sat-3", " 3"),
+        ironMan("nguoi-sat", ""),
+        ironMan("nguoi-sat-2", " 2"),
+      ],
+    });
+    fetchMovieList.mockResolvedValue({
+      items: ["c1", "nguoi-sat-3", "c2", "c3"].map((s) => movie(s)),
+    });
+
+    const slugs = (await getRecommendations()).items.map((i) => i.slug);
+    expect(slugs.slice(0, 2)).toEqual(["nguoi-sat-2", "nguoi-sat-3"]);
+    expect(slugs).not.toContain("nguoi-sat");
+    expect(new Set(slugs).size).toBe(slugs.length);
   });
 });
