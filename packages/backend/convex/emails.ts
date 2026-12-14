@@ -1,7 +1,5 @@
-import "server-only";
-
-import { resend } from "@repo/email";
-import { keys as emailKeys } from "@repo/email/keys";
+// Auth emails sent through Resend's HTTP API. Plain fetch, so it runs in the
+// default Convex runtime without the Node SDK.
 
 const escapeHtml = (value: string) =>
   value
@@ -20,15 +18,27 @@ const layout = (heading: string, body: string, url: string, cta: string) => `
 </div>`;
 
 const send = async (to: string, subject: string, html: string) => {
-  const { error } = await resend.emails.send({
-    from: emailKeys().RESEND_FROM,
-    to,
-    subject,
-    html,
+  const token = process.env.RESEND_TOKEN;
+  const from = process.env.RESEND_FROM;
+  if (!(token && from)) {
+    throw new Error(
+      "RESEND_TOKEN and RESEND_FROM must be set in the Convex deployment env",
+    );
+  }
+
+  const response = await fetch("https://api.resend.com/emails", {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${token}`,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({ from, to, subject, html }),
   });
 
-  if (error) {
-    throw new Error(`Failed to send "${subject}" email: ${error.message}`);
+  if (!response.ok) {
+    throw new Error(
+      `Failed to send "${subject}" email: ${response.status} ${await response.text()}`,
+    );
   }
 };
 

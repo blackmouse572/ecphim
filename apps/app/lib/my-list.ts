@@ -1,7 +1,11 @@
 "use server";
 
-import { currentUser } from "@repo/auth/server";
-import { database } from "@repo/database";
+import {
+  currentUser,
+  fetchAuthMutation,
+  fetchAuthQuery,
+} from "@repo/auth/server";
+import { api } from "@repo/backend/convex/_generated/api";
 import { getMovieDetail } from "@/lib/services/movie";
 import { MAX_SLUG_LENGTH } from "@/lib/watch-progress-input";
 
@@ -41,12 +45,10 @@ export async function getSavedSlugs(): Promise<SavedSlugsResult> {
   if (!user) {
     return { signedIn: false, slugs: [] };
   }
-  const rows = await database.savedMovie.findMany({
-    where: { userId: user.id },
-    select: { movieSlug: true },
-    take: MAX_SAVED,
-  });
-  return { signedIn: true, slugs: rows.map((row) => row.movieSlug) };
+  const slugs = await fetchAuthQuery(api.myList.slugs, {});
+  return slugs === null
+    ? { signedIn: false, slugs: [] }
+    : { signedIn: true, slugs };
 }
 
 /** The viewer's list, newest first. */
@@ -56,19 +58,15 @@ export async function getMyList(limit = MAX_SAVED): Promise<MyListResult> {
     return { signedIn: false, items: [] };
   }
   const take = Math.min(Math.max(Math.trunc(limit) || 1, 1), MAX_SAVED);
-  const rows = await database.savedMovie.findMany({
-    where: { userId: user.id },
-    orderBy: { createdAt: "desc" },
-    take,
-  });
+  const rows = await fetchAuthQuery(api.myList.list, { limit: take });
+  if (rows === null) {
+    return { signedIn: false, items: [] };
+  }
   return {
     signedIn: true,
     items: rows.map((row) => ({
-      movieSlug: row.movieSlug,
-      movieName: row.movieName,
-      image: row.image,
-      isSeries: row.isSeries,
-      savedAt: row.createdAt.toISOString(),
+      ...row,
+      savedAt: new Date(row.savedAt).toISOString(),
     })),
   };
 }
@@ -86,18 +84,14 @@ export async function saveMovie(movieSlug: string): Promise<SaveResult> {
     return { signedIn: true, saved: false, error: "invalid" };
   }
 
-  const existing = await database.savedMovie.findUnique({
-    where: { userId_movieSlug: { userId: user.id, movieSlug } },
-    select: { id: true },
-  });
-  if (existing) {
+  const status = await fetchAuthQuery(api.myList.status, { movieSlug });
+  if (status === null) {
+    return { signedIn: false, saved: false };
+  }
+  if (status.saved) {
     return { signedIn: true, saved: true };
   }
-
-  const count = await database.savedMovie.count({
-    where: { userId: user.id },
-  });
-  if (count >= MAX_SAVED) {
+  if (status.full) {
     return { signedIn: true, saved: false, error: "full" };
   }
 
@@ -117,14 +111,18 @@ export async function saveMovie(movieSlug: string): Promise<SaveResult> {
     isSeries: movie.type === "series" || movie.tmdb?.type === "tv",
   };
 
-  // Upsert so a double click (two requests in flight) can't hit the unique
-  // constraint.
-  await database.savedMovie.upsert({
-    where: { userId_movieSlug: { userId: user.id, movieSlug } },
-    create: { userId: user.id, movieSlug, ...snapshot },
-    update: snapshot,
+  // The mutation re-checks for a duplicate and the cap, so a double click
+  // (two requests in flight) still saves once.
+  const result = await fetchAuthMutation(api.myList.save, {
+    movieSlug,
+    ...snapshot,
   });
-  return { signedIn: true, saved: true };
+  if (result === null) {
+    return { signedIn: false, saved: false };
+  }
+  return result.full
+    ? { signedIn: true, saved: false, error: "full" }
+    : { signedIn: true, saved: true };
 }
 
 export async function removeMovie(movieSlug: string): Promise<SaveResult> {
@@ -135,8 +133,6 @@ export async function removeMovie(movieSlug: string): Promise<SaveResult> {
   if (!isSlug(movieSlug)) {
     return { signedIn: true, saved: false, error: "invalid" };
   }
-  await database.savedMovie.deleteMany({
-    where: { userId: user.id, movieSlug },
-  });
-  return { signedIn: true, saved: false };
+  const result = await fetchAuthMutation(api.myList.remove, { movieSlug });
+  return { signedIn: result !== null, saved: false };
 }

@@ -1,7 +1,7 @@
 "use server";
 
-import { currentUser } from "@repo/auth/server";
-import { database } from "@repo/database";
+import { currentUser, fetchAuthQuery } from "@repo/auth/server";
+import { api } from "@repo/backend/convex/_generated/api";
 import { mapLimit } from "@/lib/services/map-limit";
 import { fetchMovieList, getMovieDetail } from "@/lib/services/movie";
 import {
@@ -41,11 +41,8 @@ export async function getRecommendations(): Promise<RecommendationsResult> {
   const user = await currentUser();
   if (!user) return EMPTY;
 
-  const rows = await database.watchProgress.findMany({
-    where: { userId: user.id },
-    orderBy: { updatedAt: "desc" },
-    select: { movieSlug: true },
-    take: HISTORY_ROWS,
+  const rows = await fetchAuthQuery(api.watchProgress.recent, {
+    limit: HISTORY_ROWS,
   });
 
   // Distinct titles, newest first.

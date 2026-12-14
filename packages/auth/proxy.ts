@@ -1,9 +1,25 @@
 import "server-only";
 
+import { getToken } from "@convex-dev/better-auth/utils";
 import { getSessionCookie } from "better-auth/cookies";
 import { type NextRequest, NextResponse } from "next/server";
+import { AUTH_BASE_PATH } from "./config";
+import { keys } from "./keys";
 import { getSafeNextPathFromRequest, matchesAny } from "./route-match";
-import { serverAuth } from "./server";
+
+/** Whether the request's session cookie is still valid, asked of Convex. */
+const hasValidSession = async (request: NextRequest) => {
+  try {
+    const { token } = await getToken(
+      keys().NEXT_PUBLIC_CONVEX_SITE_URL,
+      new Headers(request.headers),
+      { basePath: AUTH_BASE_PATH },
+    );
+    return Boolean(token);
+  } catch {
+    return false;
+  }
+};
 
 export type AuthMiddlewareConfig = {
   /** Routes that require an authenticated user (redirect to signInPath). */
@@ -56,7 +72,7 @@ export const authMiddleware = (config: AuthMiddlewareConfig = {}) => {
     if (
       hasSession &&
       matchesAny(pathname, guestOnlyRoutes) &&
-      (await serverAuth.api.getSession({ headers: request.headers }))
+      (await hasValidSession(request))
     ) {
       const url = request.nextUrl.clone();
       url.pathname = guestRedirectPath;

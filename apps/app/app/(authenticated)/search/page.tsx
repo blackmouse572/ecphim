@@ -1,5 +1,4 @@
 import { auth } from "@repo/auth/server";
-import { database } from "@repo/database";
 import { notFound, redirect } from "next/navigation";
 import { Header } from "../components/header";
 
@@ -22,13 +21,9 @@ export const generateMetadata = async ({
 
 const SearchPage = async ({ searchParams }: SearchPageProperties) => {
   const { q } = await searchParams;
-  const pages = await database.page.findMany({
-    where: {
-      name: {
-        contains: q,
-      },
-    },
-  });
+  // Template stub: there is no page store any more (the Prisma `Page` model
+  // went with the move to Convex), and no organizations, so this 404s.
+  const pages: { id: string; name: string }[] = [];
   const { orgId } = await auth();
 
   if (!orgId) {

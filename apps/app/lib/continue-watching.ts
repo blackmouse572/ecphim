@@ -1,7 +1,7 @@
 "use server";
 
-import { currentUser } from "@repo/auth/server";
-import { database } from "@repo/database";
+import { currentUser, fetchAuthQuery } from "@repo/auth/server";
+import { api } from "@repo/backend/convex/_generated/api";
 import { getMovieDetail } from "@/lib/services/movie";
 import { WATCH_PROGRESS_CONFIG } from "@/types/watch-progress";
 
@@ -36,10 +36,8 @@ export async function getContinueWatching(): Promise<ContinueWatchingResult> {
     return { signedIn: false, items: [] };
   }
 
-  const rows = await database.watchProgress.findMany({
-    where: { userId: user.id },
-    orderBy: { updatedAt: "desc" },
-    take: SCAN_ROWS,
+  const rows = await fetchAuthQuery(api.watchProgress.recent, {
+    limit: SCAN_ROWS,
   });
 
   // The latest unfinished episode of each movie, newest first.
@@ -76,7 +74,7 @@ export async function getContinueWatching(): Promise<ContinueWatchingResult> {
             serverName: server?.server_name ?? null,
             image: movie.poster_url || movie.thumb_url || null,
             percentage: row.percentage,
-            updatedAt: row.updatedAt.toISOString(),
+            updatedAt: new Date(row.updatedAt).toISOString(),
           };
         } catch {
           // Movie gone from the API: leave it out of the row.

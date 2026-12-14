@@ -1,14 +1,15 @@
 // Plain types and helpers, safe to import from client and server code.
 
-/** The user shape better-auth returns (see the User model in schema.prisma). */
+/** The user shape api.auth.getCurrentUser returns (packages/backend). */
 export type User = {
   id: string;
   email: string;
   emailVerified: boolean;
   name: string;
   image?: string | null;
-  createdAt: Date;
-  updatedAt: Date;
+  /** ms since epoch. */
+  createdAt: number;
+  updatedAt: number;
 };
 
 export type AuthProfile = {
