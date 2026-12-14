@@ -4,6 +4,7 @@ import { currentUser } from "@repo/auth/server";
 import { database } from "@repo/database";
 import { parseWatchProgressInput } from "@/lib/watch-progress-input";
 import type { WatchProgressUpdate } from "@/types/watch-progress";
+import { WATCH_PROGRESS_CONFIG } from "@/types/watch-progress";
 
 // Cloud-synced watch progress via server actions. We deliberately avoid an
 // /api route because apps/app rewrites /api/* to the VSMov proxy. Every action
@@ -99,6 +100,43 @@ export async function getCloudWatchProgress(
   });
 
   return { signedIn: true, progress: record ? toCloud(record) : null };
+}
+
+export type CloudResumeResult = {
+  signedIn: boolean;
+  resume: (CloudWatchProgress & { episodeSlug: string }) | null;
+};
+
+/**
+ * The episode a signed-in viewer last left unfinished for a movie, so the
+ * details page can offer "Tiếp tục xem" on any device.
+ */
+export async function getCloudResumeEpisode(
+  movieSlug: string,
+): Promise<CloudResumeResult> {
+  const user = await currentUser();
+  if (!user) {
+    return { signedIn: false, resume: null };
+  }
+  if (!movieSlug) {
+    return { signedIn: true, resume: null };
+  }
+
+  const record = await database.watchProgress.findFirst({
+    where: {
+      userId: user.id,
+      movieSlug,
+      percentage: { lt: WATCH_PROGRESS_CONFIG.WATCHED_THRESHOLD * 100 },
+    },
+    orderBy: { updatedAt: "desc" },
+  });
+
+  return {
+    signedIn: true,
+    resume: record
+      ? { ...toCloud(record), episodeSlug: record.episodeSlug }
+      : null,
+  };
 }
 
 function toCloud(record: {

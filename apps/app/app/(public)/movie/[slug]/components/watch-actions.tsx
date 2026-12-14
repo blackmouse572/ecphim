@@ -5,7 +5,9 @@ import { Button } from "@repo/design-system/components/base/button";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { getResumeEpisode } from "@/lib/watch-progress";
+import { getCloudResumeEpisode } from "@/lib/watch-progress-cloud";
 import type { IMovie } from "@/types/response";
+import type { WatchProgress } from "@/types/watch-progress";
 
 type Resume = {
   href: string;
@@ -29,9 +31,19 @@ function formatTime(seconds: number) {
   return h > 0 ? `${h}:${pad(m)}:${pad(s)}` : `${m}:${pad(s)}`;
 }
 
-/** The episode this viewer was last watching, if it is still listed. */
-function findResume(movie: IMovie): Resume | null {
-  const progress = getResumeEpisode(movie.slug);
+type ResumePoint = Pick<
+  WatchProgress,
+  "episodeSlug" | "currentTime" | "lastWatched"
+>;
+
+/** The more recent of two resume points. */
+function newest(a: ResumePoint | null, b: ResumePoint | null) {
+  if (!(a && b)) return a ?? b;
+  return Date.parse(b.lastWatched) > Date.parse(a.lastWatched) ? b : a;
+}
+
+/** The resume point as a link, if its episode is still listed. */
+function toResume(movie: IMovie, progress: ResumePoint | null): Resume | null {
   if (!progress) return null;
   const server = movie.episodes?.find((s) =>
     s.server_data.some((ep) => ep.slug === progress.episodeSlug),
@@ -56,8 +68,10 @@ function findResume(movie: IMovie): Resume | null {
 }
 
 /**
- * The hero's watch button. With saved progress for this title (read from
- * this device after mount), "Tiếp tục xem" becomes the primary action. For a
+ * The hero's watch button. With saved progress for this title, "Tiếp tục xem"
+ * becomes the primary action. This device's progress shows right after mount;
+ * for signed-in viewers the account's progress is then fetched, so it works
+ * across devices, and the more recent of the two wins. For a
  * series resumed past the first episode, "Xem từ tập đầu" stays as a secondary
  * button. A single film has no "from the start" button, because the player
  * restores the saved position anyway.
@@ -66,7 +80,27 @@ export function WatchActions({ movie }: { movie: IMovie }) {
   const [resume, setResume] = useState<Resume | null>(null);
 
   useEffect(() => {
-    setResume(findResume(movie));
+    let cancelled = false;
+    const local = getResumeEpisode(movie.slug);
+    setResume(toResume(movie, local));
+
+    getCloudResumeEpisode(movie.slug)
+      .then((result) => {
+        if (cancelled || !result.resume) return;
+        const cloud: ResumePoint = {
+          episodeSlug: result.resume.episodeSlug,
+          currentTime: result.resume.currentTime,
+          lastWatched: result.resume.updatedAt,
+        };
+        setResume(toResume(movie, newest(local, cloud)));
+      })
+      .catch(() => {
+        // Cloud is optional; this device's progress still applies.
+      });
+
+    return () => {
+      cancelled = true;
+    };
   }, [movie]);
 
   const firstServer = movie.episodes?.find((s) => s.server_data.length > 0);
